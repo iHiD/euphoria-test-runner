@@ -1,0 +1,167 @@
+diff -ru source/Makefile.gnu
+--- source/Makefile.gnu	2026-12-28 22:28:58
++++ source/Makefile.gnu	2026-12-28 22:28:58
+@@ -90,7 +90,7 @@
+     EBSDFLAG=-DEBSD -DEBSD62 -DENETBSD
+   endif
+ else
+-  LDLFLAG=-ldl -lresolv -lnsl
++  LDLFLAG=-ldl -lresolv
+   PREREGEX=$(FROMBSDREGEX)
+   SEDFLAG=-ri
+ endif
+@@ -293,11 +293,11 @@
+ 
+ 
+ ifeq "$(MANAGED_MEM)" "1"
+-FE_FLAGS =  $(ARCH_FLAG) $(COVERAGEFLAG) $(MSIZE) $(EPTHREAD) -c -fsigned-char $(EOSTYPE) $(EOSMING) -ffast-math $(FP_FLAGS) $(EOSFLAGS) $(DEBUG_FLAGS) -I$(CYPTRUNKDIR)/source -I$(CYPTRUNKDIR) $(PROFILE_FLAGS) -DARCH=$(ARCH) $(EREL_TYPE) $(MEM_FLAGS)
++FE_FLAGS =  $(ARCH_FLAG) $(COVERAGEFLAG) $(MSIZE) $(EPTHREAD) -c -fsigned-char -fcommon -fgnu89-inline $(EOSTYPE) $(EOSMING) -ffast-math $(FP_FLAGS) $(EOSFLAGS) $(DEBUG_FLAGS) -I$(CYPTRUNKDIR)/source -I$(CYPTRUNKDIR) $(PROFILE_FLAGS) -DARCH=$(ARCH) $(EREL_TYPE) $(MEM_FLAGS)
+ else
+-FE_FLAGS =  $(ARCH_FLAG) $(COVERAGEFLAG) $(MSIZE) $(EPTHREAD) -c -fsigned-char $(EOSTYPE) $(EOSMING) -ffast-math $(FP_FLAGS) $(EOSFLAGS) $(DEBUG_FLAGS) -I$(CYPTRUNKDIR)/source -I$(CYPTRUNKDIR) $(PROFILE_FLAGS) -DARCH=$(ARCH) $(EREL_TYPE)
++FE_FLAGS =  $(ARCH_FLAG) $(COVERAGEFLAG) $(MSIZE) $(EPTHREAD) -c -fsigned-char -fcommon -fgnu89-inline $(EOSTYPE) $(EOSMING) -ffast-math $(FP_FLAGS) $(EOSFLAGS) $(DEBUG_FLAGS) -I$(CYPTRUNKDIR)/source -I$(CYPTRUNKDIR) $(PROFILE_FLAGS) -DARCH=$(ARCH) $(EREL_TYPE)
+ endif
+-BE_FLAGS =  $(ARCH_FLAG) $(COVERAGEFLAG) $(MSIZE) $(EPTHREAD) -c -Wall $(EOSTYPE) $(EBSDFLAG) $(RUNTIME_FLAGS) $(EOSFLAGS) $(BACKEND_FLAGS) -fsigned-char -ffast-math $(FP_FLAGS) $(DEBUG_FLAGS) $(MEM_FLAGS) $(PROFILE_FLAGS) -DARCH=$(ARCH) $(EREL_TYPE) $(FPIC) -I$(TRUNKDIR)/source
++BE_FLAGS =  $(ARCH_FLAG) $(COVERAGEFLAG) $(MSIZE) $(EPTHREAD) -c -Wall $(EOSTYPE) $(EBSDFLAG) $(RUNTIME_FLAGS) $(EOSFLAGS) $(BACKEND_FLAGS) -fsigned-char -fcommon -fgnu89-inline -ffast-math $(FP_FLAGS) $(DEBUG_FLAGS) $(MEM_FLAGS) $(PROFILE_FLAGS) -DARCH=$(ARCH) $(EREL_TYPE) $(FPIC) -I$(TRUNKDIR)/source
+ 
+ EU_CORE_FILES = \
+ 	$(TRUNKDIR)/source/block.e \
+@@ -926,7 +926,7 @@
+ endif
+ 
+ ifeq "$(ARCH)" "ARM"
+-	EUC_CFLAGS=-cflags "-fomit-frame-pointer -c -w -fsigned-char -O2 -I$(TRUNKDIR) -ffast-math"
++	EUC_CFLAGS=-cflags "-fomit-frame-pointer -c -w -fsigned-char -fcommon -fgnu89-inline -O2 -I$(TRUNKDIR) -ffast-math"
+ 	EUC_LFLAGS=-lflags "$(BUILDDIR)/eu.a -ldl -lm -lpthread"
+ else
+ 	EUC_CFLAGS=-cflags "$(FE_FLAGS)"
+@@ -1099,7 +1099,7 @@
+ 	$(CC) $(BE_FLAGS) $(EBSDFLAG) -I $(BUILDDIR)/$(OBJDIR)/back -I $(BUILDDIR)/include $(TRUNKDIR)/source/$*.c -o$(BUILDDIR)/$(OBJDIR)/back/$*.o
+ 
+ $(BUILDDIR)/$(OBJDIR)/back/be_callc.o : $(TRUNKDIR)/source/$(BE_CALLC).c $(CONFIG_FILE)
+-	$(CC) -c -Wall $(EOSTYPE) $(ARCH_FLAG) $(FPIC) $(EOSFLAGS) $(EBSDFLAG) $(MSIZE) -DARCH=$(ARCH) -fsigned-char -O3 -fno-omit-frame-pointer -ffast-math -fno-defer-pop $(CALLC_DEBUG) $(TRUNKDIR)/source/$(BE_CALLC).c -o$(BUILDDIR)/$(OBJDIR)/back/be_callc.o
++	$(CC) -c -Wall $(EOSTYPE) $(ARCH_FLAG) $(FPIC) $(EOSFLAGS) $(EBSDFLAG) $(MSIZE) -DARCH=$(ARCH) -fsigned-char -fcommon -fgnu89-inline -O3 -fno-omit-frame-pointer -ffast-math -fno-defer-pop $(CALLC_DEBUG) $(TRUNKDIR)/source/$(BE_CALLC).c -o$(BUILDDIR)/$(OBJDIR)/back/be_callc.o
+ 
+ $(BUILDDIR)/$(OBJDIR)/back/be_inline.o : $(TRUNKDIR)/source/be_inline.c $(CONFIG_FILE)
+ 	$(CC) -finline-functions $(BE_FLAGS) $(EBSDFLAG) $(RUNTIME_FLAGS) $(TRUNKDIR)/source/be_inline.c -o$(BUILDDIR)/$(OBJDIR)/back/be_inline.o
+diff -ru source/be_alloc.h
+--- source/be_alloc.h	2026-12-28 22:28:58
++++ source/be_alloc.h	2026-12-28 22:28:58
+@@ -168,8 +168,10 @@
+ extern char *ERealloc(char *orig, uintptr_t newsize);
+ #if defined(__GNU_LIBRARY__) || defined(__GLIBC__) \
+ 	|| (defined(__DJGPP__) && __DJGPP__ <= 2 && __DJGPP_MINOR__ < 4)
++#if !(__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 38))
+ size_t strlcpy(char *dest, char *src, size_t maxlen);
+ size_t strlcat(char *dest, char *src, size_t maxlen);
++#endif
+ #endif
+ 
+ #ifdef EBSD
+diff -ru source/be_debug.c
+--- source/be_debug.c	2026-12-28 22:28:58
++++ source/be_debug.c	2026-12-28 22:48:17
+@@ -83,6 +83,8 @@
+ 
+ // debugger interface
+ object read_object( object_ptr ptr ){
++	// the caller gets its own reference to the value
++	Ref( *ptr );
+ 	return *ptr;
+ }
+ 
+@@ -303,11 +305,10 @@
+ 		return stack_seq;
+ 	}
+ 	
+-	stack_top -= 2;
+-	while (stack_top >= stack) {
+-		// unwind the stack for this task
+-		new_pc = (intptr_t *)*stack_top;
++	while (stack_top > stack + 3) {
++		// unwind the stack for this task, as TraceBack() in be_rterror.c does
+ 		stack_top -= 2;
++		new_pc = (intptr_t *)*stack_top;
+ 		
+ 		if (*new_pc == (intptr_t)opcode(CALL_BACK_RETURN)) {
+ 			// we're in a callback routine
+@@ -328,8 +329,14 @@
+ 			
+ 			Append( &stack_seq, stack_seq, MAKE_SEQ( stack_s1 ) );
+ 			
++			if (stack_top <= stack + 3)
++				break;
++			stack_top -= 2;
++			new_pc = (intptr_t *)*stack_top;
+ 		}
+-		else if( 0 == add_to_call_stack( &stack_seq, new_pc, debugger ) ){
++		
++		// new_pc is where the call returns to, and new_pc - 1 is inside the call
++		if( 0 == add_to_call_stack( &stack_seq, new_pc - 1, debugger ) ){
+ 			return stack_seq;
+ 		}
+ 		
+diff -ru source/be_runtime.c
+--- source/be_runtime.c	2026-12-28 22:28:58
++++ source/be_runtime.c	2026-12-28 22:28:58
+@@ -460,7 +460,7 @@
+ 
+ #endif
+ 
+-#if !defined(EBSD62)
++#if !defined(EBSD62) && !defined(__GLIBC__)
+ #undef matherr // avoid OpenWATCOM problem
+ #if (defined(__WATCOMC__) || defined(EUNIX)) && !defined(EOW)
+ int matherr(struct exception *err)   // 10.6 wants this
+diff -ru source/parser.e
+--- source/parser.e	2026-12-28 22:28:58
++++ source/parser.e	2026-12-28 22:47:20
+@@ -3743,7 +3743,7 @@
+ 	   		tok = next_token()
+    			putback(tok)
+ 	   		if tok[T_ID] = EQUALS then -- assign on declare
+-	   			StartSourceLine( FALSE, , COVERAGE_OVERRIDE )
++	   			StartSourceLine( TRUE, , COVERAGE_OVERRIDE )
+ 	   			Assignment({VARIABLE,sym})
+ 			end if
+ 		end if
+@@ -4346,21 +4346,13 @@
+ 		sym = SymTab[sym][S_NEXT]
+ 	end for
+ 
+-	-- parse private variable declarations
+-	-- (parameters are numbered: 0, 1, ... num_args-1 and
+-	--  other privates are numbered: num_args, num_args+1, ...)
+-	tok = next_token()
+-	while tok[T_ID] = TYPE or tok[T_ID] = QUALIFIED_TYPE do
+-		Private_declaration(tok[T_SYM])
+-		tok = next_token()
+-	end while
+-
+ 	if not TRANSLATE then
+ 		if OpTrace then
+ 			-- clear any private names from screen
+ 			emit_op(ERASE_PRIVATE_NAMES)
+ 			emit_addr(p)
+-			-- display initial values of all the parameters
++			-- display initial values of all the parameters, before any
++			-- declaration with an initial value runs
+ 			sym = SymTab[p][S_NEXT]
+ 			for i = 1 to SymTab[p][S_NUM_ARGS] do
+ 				emit_op(DISPLAY_VAR)
+@@ -4371,6 +4363,16 @@
+ 			emit_op(UPDATE_GLOBALS)
+ 		end if
+ 	end if
++
++	-- parse private variable declarations
++	-- (parameters are numbered: 0, 1, ... num_args-1 and
++	--  other privates are numbered: num_args, num_args+1, ...)
++	tok = next_token()
++	while tok[T_ID] = TYPE or tok[T_ID] = QUALIFIED_TYPE do
++		Private_declaration(tok[T_SYM])
++		tok = next_token()
++	end while
++
+ 	putback(tok)
+ 
+ 	-- parse body of routine.

@@ -13,17 +13,21 @@
 set -uo pipefail
 
 # bin/run-program.sh sends this line before the program starts.
-launched=$'@launched\tprograms.stdout\n'
+launched=$'@launched\tprograms.stdout\tprograms.executed_lines\n'
 exit_code=0
 
-# Runs the program, answers each call with the next argument (or "ok" once
-# they run out), and compares the calls, the output and the exit code.
+# Runs the program in program-tests/${program} (maze unless set), answers each
+# call with the next argument (or "ok" once they run out), and compares the
+# calls, the output and the exit code.
 function check {
   local name="${1}" expected_calls="${2}" expected_output="${3}" expected_exit_code="${4}"
   shift 4
   local work_dir line calls="" output actual_exit_code
   work_dir="$(mktemp -d)"
-  cp -r program-tests/maze "${work_dir}/program"
+  cp -r "program-tests/${program:-maze}" "${work_dir}/program"
+  if [[ "${program:-maze}" != maze ]]; then
+    cp program-tests/maze/interop.e program-tests/maze/maze.e "${work_dir}/program/"
+  fi
   mkfifo "${work_dir}/calls" "${work_dir}/replies"
 
   INTEROP_CALLS="${work_dir}/calls" INTEROP_REPLIES="${work_dir}/replies" \
@@ -55,20 +59,28 @@ function check {
 }
 
 check "calls carry their lines and replies reach the program" \
-  "${launched}"$'program_started\t0\nmove\t3\ncan_move\t4\nturn_left\t5\n' "finished" 3 \
+  "${launched}"$'program_started\t0\n@line_started\t3\nmove\t3\n@line_started\t4\ncan_move\t4\n@line_started\t5\nturn_left\t5\n@line_started\t10\n@line_started\t11\n' "finished" 3 \
   'ok' 'ok' 'ok\ttrue' 'ok'
 
 check "a false reply takes the other branch" \
-  "${launched}"$'program_started\t0\nmove\t3\ncan_move\t4\nturn_right\t7\n' "finished" 3 \
+  "${launched}"$'program_started\t0\n@line_started\t3\nmove\t3\n@line_started\t4\ncan_move\t4\n@line_started\t7\nturn_right\t7\n@line_started\t10\n@line_started\t11\n' "finished" 3 \
   'ok' 'ok' 'ok\tfalse' 'ok'
 
 check "an error reply stops the program with exit code 1" \
-  "${launched}"$'program_started\t0\nmove\t3\n' "" 1 \
+  "${launched}"$'program_started\t0\n@line_started\t3\nmove\t3\n' "" 1 \
   'ok' 'error\tYou walked into a wall'
 
 check "a done reply stops the program with exit code 0" \
-  "${launched}"$'program_started\t0\nmove\t3\n' "" 0 \
+  "${launched}"$'program_started\t0\n@line_started\t3\nmove\t3\n' "" 0 \
   'ok' 'done'
+
+# A variable set from a function's result names the caller's line, after the
+# function's lines. A loop's end goes back to the loop's first line.
+program=lines check "lines report the variables they change" \
+  "${launched}"$'program_started\t0\n@line_started\t10\n@variable_changed\t3\tsteps\t2\n@line_started\t4\n@variable_changed\t4\tstep\t1\n@line_started\t5\nmove\t5\n@line_started\t4\n@variable_changed\t4\tstep\t2\n@line_started\t5\nmove\t5\n@line_started\t4\n@line_started\t7\n@variable_changed\t10\ttotal\t2\n@line_started\t11\nmove\t11\nmove\t11\n@line_started\t12\n@variable_changed\t12\tnames\t{"a", "b"}\n@line_started\t13\n@variable_changed\t13\tnames\t{"a", "b", "c"}\n@line_started\t14\n@line_started\t15\n@variable_changed\t15\ttotal\t3\n@line_started\t14\n@line_started\t15\n@variable_changed\t15\ttotal\t4\n@line_started\t14\n' "" 0
+
+WORLDS_LINE_LIMIT=3 program=lines check "the tracer stops at the line limit and the program carries on" \
+  "${launched}"$'program_started\t0\n@line_started\t10\n@variable_changed\t3\tsteps\t2\n@line_started\t4\n@variable_changed\t4\tstep\t1\n@line_started\t5\nmove\t5\n@lines_stopped\t4\nmove\t5\nmove\t11\nmove\t11\n' "" 0
 
 # A program with a syntax error never opens the pipes, so nothing serves them.
 work_dir="$(mktemp -d)"
