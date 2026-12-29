@@ -13,7 +13,7 @@
 set -uo pipefail
 
 # bin/run-program.sh sends this line before the program starts.
-launched=$'@launched\tprograms.stdout\tprograms.executed_lines\n'
+launched=$'@launched\tprograms.stdout\tprograms.executed_lines\tprograms.stdout_per_line\n'
 exit_code=0
 
 # Runs the program in program-tests/${program} (maze unless set), answers each
@@ -59,11 +59,11 @@ function check {
 }
 
 check "calls carry their lines and replies reach the program" \
-  "${launched}"$'program_started\t0\n@line_started\t3\nmove\t3\n@line_started\t4\ncan_move\t4\n@line_started\t5\nturn_left\t5\n@line_started\t10\n@line_started\t11\n' "finished" 3 \
+  "${launched}"$'program_started\t0\n@line_started\t3\nmove\t3\n@line_started\t4\ncan_move\t4\n@line_started\t5\nturn_left\t5\n@line_started\t10\n@stdout_written\t10\tfinished\\n\n@line_started\t11\n' "" 3 \
   'ok' 'ok' 'ok\ttrue' 'ok'
 
 check "a false reply takes the other branch" \
-  "${launched}"$'program_started\t0\n@line_started\t3\nmove\t3\n@line_started\t4\ncan_move\t4\n@line_started\t7\nturn_right\t7\n@line_started\t10\n@line_started\t11\n' "finished" 3 \
+  "${launched}"$'program_started\t0\n@line_started\t3\nmove\t3\n@line_started\t4\ncan_move\t4\n@line_started\t7\nturn_right\t7\n@line_started\t10\n@stdout_written\t10\tfinished\\n\n@line_started\t11\n' "" 3 \
   'ok' 'ok' 'ok\tfalse' 'ok'
 
 check "an error reply stops the program with exit code 1" \
@@ -81,6 +81,10 @@ program=lines check "lines report the variables they change" \
 
 WORLDS_LINE_LIMIT=3 program=lines check "the tracer stops at the line limit and the program carries on" \
   "${launched}"$'program_started\t0\n@line_started\t10\n@variable_changed\t3\tsteps\t2\n@line_started\t4\n@variable_changed\t4\tstep\t1\n@line_started\t5\nmove\t5\n@lines_stopped\t4\nmove\t5\nmove\t11\nmove\t11\n' "" 0
+
+# Each print is sent with the line that printed it, in place of the print.
+program=prints check "prints are sent with their lines" \
+  "${launched}"$'program_started\t0\n@line_started\t7\n@stdout_written\t7\tstart\\n\n@line_started\t8\nmove\t8\n@line_started\t9\n@variable_changed\t3\tsteps\t1\n@line_started\t4\n@stdout_written\t4\twalked 1\\n\n@line_started\t10\n@stdout_written\t10\t{1,{97,98}}\n@line_started\t11\n@stdout_written\t11\tx\n@line_started\t12\n@stdout_written\t12\ttab\\there\\n\n' "" 0
 
 # A program with a syntax error never opens the pipes, so nothing serves them.
 work_dir="$(mktemp -d)"
