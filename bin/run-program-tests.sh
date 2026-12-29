@@ -13,7 +13,7 @@
 set -uo pipefail
 
 # bin/run-program.sh sends this line before the program starts.
-launched=$'@launched\tprograms.stdout\tprograms.executed_lines\n'
+launched=$'@launched\tprograms.stdout\tprograms.executed_lines\tprograms.structured_errors\n'
 exit_code=0
 
 # Runs the program in program-tests/${program} (maze unless set), answers each
@@ -46,6 +46,7 @@ function check {
   wait "${pid}"
   actual_exit_code=$?
   output="$(cat "${work_dir}/output")"
+  output="${output//${work_dir}\/program\//}"
 
   if [[ "${calls}" == "${expected_calls}" && "${output}" == "${expected_output}" && "${actual_exit_code}" == "${expected_exit_code}" ]]; then
     echo "${name}: passed"
@@ -82,22 +83,41 @@ program=lines check "lines report the variables they change" \
 WORLDS_LINE_LIMIT=3 program=lines check "the tracer stops at the line limit and the program carries on" \
   "${launched}"$'program_started\t0\n@line_started\t10\n@variable_changed\t3\tsteps\t2\n@line_started\t4\n@variable_changed\t4\tstep\t1\n@line_started\t5\nmove\t5\n@lines_stopped\t4\nmove\t5\nmove\t11\nmove\t11\n' "" 0
 
-# A program with a syntax error never opens the pipes, so nothing serves them.
-work_dir="$(mktemp -d)"
-cp -r program-tests/syntax-error "${work_dir}/program"
-expected_output=$'main.ex:5\n<0135>:: Syntax error - expected to see an expression, not \'end\'\nend if\n   ^'
-output="$(INTEROP_CALLS="${work_dir}/calls" INTEROP_REPLIES="${work_dir}/replies" \
-  bin/run-program.sh "${work_dir}/program" 2>&1)"
-actual_exit_code=$?
-# eui names the file with or without its folder, depending on where the folder is.
-output="${output/#${work_dir}\/program\//}"
-if [[ "${output}" == "${expected_output}" && "${actual_exit_code}" == 1 ]]; then
-  echo "a syntax error names its line and runs nothing: passed"
-else
-  echo "a syntax error names its line and runs nothing: failed"
-  echo "output: expected $(printf '%q' "${expected_output}"), got $(printf '%q' "${output}")"
-  echo "exit code: expected 1, got ${actual_exit_code}"
-  exit_code=1
-fi
+# A run-time error names the line in main.ex, and each frame of the stack.
+program=runtime-error check "a run-time error is sent with its stack" \
+  "${launched}"$'program_started\t0\n@line_started\t10\nmove\t10\n@line_started\t11\n@variable_changed\t3\ts\t{1, 2}\n@variable_changed\t3\ti\t9\n@line_started\t4\n@line_started\t7\n@error_raised\truntime\t7\t\tsubscript value 9 is out of bounds, reading from a sequence of length 2 - in subscript #1 of \'s\'\n@error_frame_added\t7\tmain.ex\tpick\n@error_frame_added\t11\tmain.ex\t\n' \
+  $'\nmain.ex:7 in function pick() \nsubscript value 9 is out of bounds, reading from a sequence of length 2 - in subscript #1 of \'s\' \n\n... called from main.ex:11 \n\n--> See ex.err ' 1
+
+# A program that fails to compile never opens the pipes, so nothing serves them,
+# and the calls go to a plain file.
+function check_compile_error {
+  local name="${1}" program="${2}" expected_output="${3}" expected_calls="${4}"
+  local work_dir output actual_exit_code calls
+  work_dir="$(mktemp -d)"
+  cp -r "program-tests/${program}" "${work_dir}/program"
+  output="$(INTEROP_CALLS="${work_dir}/calls" INTEROP_REPLIES="${work_dir}/replies" \
+    bin/run-program.sh "${work_dir}/program" 2>&1)"
+  actual_exit_code=$?
+  calls="$(cat "${work_dir}/calls")"
+  # eui names the file with or without its folder, depending on where the folder is.
+  output="${output/#${work_dir}\/program\//}"
+  if [[ "${output}" == "${expected_output}" && "${calls}" == "${launched}${expected_calls}" && "${actual_exit_code}" == 1 ]]; then
+    echo "${name}: passed"
+  else
+    echo "${name}: failed"
+    echo "output: expected $(printf '%q' "${expected_output}"), got $(printf '%q' "${output}")"
+    echo "calls: expected $(printf '%q' "${launched}${expected_calls}"), got $(printf '%q' "${calls}")"
+    echo "exit code: expected 1, got ${actual_exit_code}"
+    exit_code=1
+  fi
+}
+
+check_compile_error "a syntax error names its line and runs nothing" syntax-error \
+  $'main.ex:5\n<0135>:: Syntax error - expected to see an expression, not \'end\'\nend if\n   ^' \
+  $'@error_raised\tsyntax\t5\t\tSyntax error - expected to see an expression, not \'end\'\tfile\tmain.ex\tstart_column\t1\traw\tmain.ex:5\\n<0135>:: Syntax error - expected to see an expression, not \'end\'\\nend if\\n   ^'
+
+check_compile_error "an undeclared name is a compile error on its line" compile-error \
+  $'main.ex:2\n<0074>:: Errors resolving the following references:\n\t\'total\' (main.ex:2) has not been declared.\n\ntotal = 2\n      ^' \
+  $'@error_raised\tcompile\t2\t\tErrors resolving the following references:\\n\'total\' (main.ex:2) has not been declared.\tfile\tmain.ex\traw\tmain.ex:2\\n<0074>:: Errors resolving the following references:\\n\\t\'total\' (main.ex:2) has not been declared.\\ntotal = 2\\n      ^'
 
 exit ${exit_code}
