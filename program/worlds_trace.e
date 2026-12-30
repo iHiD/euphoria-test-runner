@@ -28,6 +28,10 @@ integer lines_sent = 0
 integer stopped = 0
 integer main_file = 0
 
+-- The interpreter's scopes for loop variables, and for a routine's parameters and
+-- private variables.
+constant SC_LOOP_VAR = 2, SC_PRIVATE = 3
+
 -- Lines that hold only the end of a block. The interpreter traces "end for" and
 -- "end while" on each pass of a loop, where the loop goes back to its first line, so
 -- those report the loop's first line. Every other end is skipped, such as the
@@ -211,6 +215,12 @@ end function
 
 procedure on_variable(atom sym, integer user_requested)
     if stopped or events = -1 or main_file = 0 then
+        return
+    end if
+    -- A loop variable or a private variable can only be changed by code in its own
+    -- file, so one from another file is skipped before the slow call_stack() below.
+    -- The library changes several of them on every world call.
+    if find(peek(sym + ST_SCOPE), {SC_LOOP_VAR, SC_PRIVATE}) and peek(sym + ST_FILE_NO) != main_file then
         return
     end if
     if is_novalue(sym) then
