@@ -26,12 +26,24 @@ fi
 # the pipe until it closes also reads the program's calls.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\tprograms.stdout\tprograms.executed_lines\n' >&9
+    printf '@launched\tprograms.stdout\tprograms.executed_lines\tprograms.structured_errors\n' >&9
 fi
 
 runner_dir="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$1" || exit 1
 
+# eui writes each error to ex.err, so an old one must not be read as this run's.
+if [ -e ex.err ]; then
+    rm ex.err
+fi
+
 # -batch stops eui waiting for the Enter key after an error.
 # run.ex traces main.ex, and -i lets it include main.ex from this folder.
-exec eui-worlds -batch -i "$(pwd)" "${runner_dir}/program/run.ex"
+eui-worlds -batch -i "$(pwd)" "${runner_dir}/program/run.ex"
+status=$?
+
+# eui has written the error and its stack to ex.err, and this script sends them.
+if [ "${status}" -ne 0 ] && [ -n "${INTEROP_CALLS:-}" ] && [ -e ex.err ]; then
+    awk -f "${runner_dir}/program/errors.awk" ex.err >&9
+fi
+exit "${status}"
