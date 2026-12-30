@@ -9,6 +9,7 @@
 # Environment:
 # INTEROP_CALLS and INTEROP_REPLIES are the paths of two named pipes, set by the caller.
 # The program inherits them, and its library uses them to talk to the caller.
+# WORLDS_LINE_LIMIT is the number of lines to report before the tracer stops (10000 if unset).
 
 # Output:
 # The program's output, error output and exit code.
@@ -25,10 +26,12 @@ fi
 # the pipe until it closes also reads the program's calls.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\tprograms.stdout\n' >&9
+    printf '@launched\tprograms.stdout\tprograms.executed_lines\n' >&9
 fi
 
+runner_dir="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$1" || exit 1
 
 # -batch stops eui waiting for the Enter key after an error.
-exec eui -batch main.ex
+# run.ex traces main.ex, and -i lets it include main.ex from this folder.
+exec eui-worlds -batch -i "$(pwd)" "${runner_dir}/program/run.ex"
