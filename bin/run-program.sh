@@ -26,7 +26,7 @@ fi
 # the pipe until it closes also reads the program's calls.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\tprograms.stdout\tprograms.executed_lines\n' >&9
+    printf '@launched\tprograms.stdout\tprograms.executed_lines\tprograms.stdout_per_line\n' >&9
 fi
 
 runner_dir="$(cd "$(dirname "$0")/.." && pwd)"
